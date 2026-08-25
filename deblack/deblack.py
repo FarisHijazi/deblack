@@ -63,15 +63,24 @@ def get_blackdetect(inpath, invert=False):
     times = [float(x.split("=")[1].strip()) for x in delete_back2back(lines) if x]
     assert len(times), "no black detected"
 
-    # Handle video ending with black by adding "duration" as last trim if needed
-    if len(times) % 2 != 0:
+    # blackdetect reports a black_start without a matching black_end if the video ends with black
+    video_ended_with_black = len(times) % 2 != 0
+
+    if video_ended_with_black or not invert:
         video_length_cmd = ["ffprobe", "-i", inpath, "-show_entries", "format=duration", "-of", "csv=p=0", "-v", "quiet"]
         video_length_str = subprocess.check_output(video_length_cmd).decode("utf-8")
         video_length = float(video_length_str)
-        times.append(video_length)
 
     if not invert:
-        times = [0] + times[:-1]
+        # keep the non-black parts, starting from the beginning of the video
+        times = [0] + times
+        # if the video does not end with black, keep everything after the last black segment
+        if not video_ended_with_black:
+            times.append(video_length)
+    else:
+        # keep the black parts; close the last (incomplete) black segment if the video ends with black
+        if video_ended_with_black:
+            times.append(video_length)
 
     timepairs = [(times[i], times[i + 1]) for i in range(0, len(times), 2)]
     return timepairs
